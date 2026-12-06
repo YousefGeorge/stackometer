@@ -7,3 +7,6 @@ warehouse/
 spark-warehouse/
 metastore_db/
 derby.log
+.env
+# exported query results
+/*.csv
