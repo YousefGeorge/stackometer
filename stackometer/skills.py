@@ -186,7 +186,9 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "GitHub Actions": ("devops", []),
     "Jenkins": ("devops", []),
     "Azure DevOps": ("devops", ["ado", "azure devops server", "tfs"]),
-    "CI/CD": ("devops", ["ci / cd", "continuous integration", "continuous delivery"]),
+    "CI/CD": ("devops", ["ci / cd", "ci-cd", "ci/cd pipelines", "ci/cd pipeline", "ci/cd-pipelines",
+                         "continuous integration", "continuous delivery"]),
+    "Infrastructure as Code": ("devops", ["iac"]),
     "OpenShift": ("devops", ["red hat openshift"]),
     "Helm": ("devops", []),
     "VMware": ("devops", ["vmware vsphere", "vsphere", "esxi"]),
@@ -222,6 +224,7 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     # embedded & automation
     "PLC": ("embedded_automation", ["sps", "sps-programmierung", "speicherprogrammierbare steuerung"]),
     "Siemens TIA Portal": ("embedded_automation", ["tia portal", "tia", "siemens simatic tia portal"]),
+    "Siemens SINAMICS": ("embedded_automation", ["sinamics"]),
     "Siemens STEP 7": ("embedded_automation", ["step 7", "step7", "simatic step 7", "simatic step7",
                                                    "siemens step7", "siemens simatic step7",
                                                    "siemens simatic step 7"]),
@@ -251,6 +254,8 @@ for _canonical, (_cat, _aliases) in CANONICAL.items():
         _ALIASES[_a.lower()] = _canonical
 
 _VERSION = re.compile(r"\s+v?\d+(?:\.\d+)*(?:\s*(?:lts|sp\d+))?$", re.IGNORECASE)
+# Model numbers such as "SINAMICS S120" or "SINAMICS G120"
+_MODEL = re.compile(r"\s+[a-z]{0,2}\d{2,4}[a-z]?$", re.IGNORECASE)
 
 
 def _clean(name: str) -> str:
@@ -269,9 +274,10 @@ def normalize(name: str | None, category: str | None = None) -> tuple[str, str] 
     canonical = _ALIASES.get(key)
     if canonical is None:
         # "Python 3.12", "Windows 11" -> retry without the version
-        unversioned = _VERSION.sub("", cleaned)
-        if unversioned != cleaned:
-            canonical = _ALIASES.get(unversioned.lower())
+        for pattern in (_VERSION, _MODEL):
+            stripped = pattern.sub("", cleaned)
+            if stripped != cleaned and (canonical := _ALIASES.get(stripped.lower())):
+                break
     if canonical is not None:
         return canonical, CANONICAL[canonical][0]
     return cleaned, category if category in CATEGORIES else "other"

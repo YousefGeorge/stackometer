@@ -82,6 +82,10 @@ def test_parse_response_skips_bad_items_and_defaults_fields():
     ("Siemens SIMATIC Step7", ("Siemens STEP 7", "embedded_automation")),
     ("  Azure.  ", ("Microsoft Azure", "cloud")),
     ("Vue.js", ("Vue.js", "framework")),
+    ("CI/CD pipelines", ("CI/CD", "devops")),
+    ("Infrastructure as Code", ("Infrastructure as Code", "devops")),
+    ("Siemens SINAMICS S120", ("Siemens SINAMICS", "embedded_automation")),
+    ("SINAMICS G120", ("Siemens SINAMICS", "embedded_automation")),
 ])
 def test_normalize_known_skills(raw, expected):
     assert normalize(raw, "other") == expected
@@ -91,7 +95,7 @@ def test_normalize_keeps_unknown_skills_with_model_category():
     assert normalize("Palantir Foundry", "data_ai") == ("Palantir Foundry", "data_ai")
     assert normalize("Palantir Foundry", "made_up") == ("Palantir Foundry", "other")
     # a version is only stripped when the rest is a known skill
-    assert normalize("SINAMICS S120", "embedded_automation") == ("SINAMICS S120", "embedded_automation")
+    assert normalize("Beckhoff TwinCAT 3", "embedded_automation") == ("Beckhoff TwinCAT 3", "embedded_automation")
 
 
 @pytest.mark.parametrize("raw", [None, "", " - ", "Deutsch", "Teamfähigkeit", "IT-Kenntnisse"])
