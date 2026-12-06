@@ -9,12 +9,17 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 from pathlib import Path
 
 
 def build_spark():
     from delta import configure_spark_with_delta_pip
     from pyspark.sql import SparkSession
+
+    # Python workers must use this interpreter, not whatever python3 is first on PATH.
+    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
 
     builder = (
         SparkSession.builder.appName("stackometer-bronze-local")
