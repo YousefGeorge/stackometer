@@ -32,6 +32,10 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      - name: Remember when the upload started
+        id: since
+        run: echo "ms=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
+
       - name: Fetch and upload to Databricks Volume
         env:
           # Service principal auth, no personal token. With OAuth M2M set the
@@ -47,6 +51,17 @@ jobs:
         run: |
           python -m stackometer.fetch --upload --volume "$VOLUME" ${LIMIT:+--limit "$LIMIT"}
 
+      # The upload starts the Databricks job (file arrival trigger); wait until it is done
+      # so the website gets today's gold tables. Skipped when DATABRICKS_JOB_ID is not set.
+      - name: Wait for the Databricks job
+        if: vars.DATABRICKS_JOB_ID != ''
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+        run: python -m stackometer.wait_job --job-id "${{ vars.DATABRICKS_JOB_ID }}" --since "${{ steps.since.outputs.ms }}"
+
       - name: Keep a copy of the files for 7 days
         if: always()
         uses: actions/upload-artifact@v4
@@ -55,3 +70,4 @@ jobs:
           path: landing/
           retention-days: 7
           if-no-files-found: ignore
+
