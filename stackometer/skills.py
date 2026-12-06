@@ -1,0 +1,302 @@
+"""Skill extraction helpers that don't need Spark: prompt, response parsing, normalization.
+
+The LLM returns skills as free text ("k8s", "Python 3.12", "MS SQL"). ``normalize`` maps them to
+one canonical name and a category, so the counts in later layers add up. Unknown skills are
+kept with the model's name and category, so new technologies still show up; add an alias
+here when one of them turns out to be a spelling variant of a known skill.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+CATEGORIES = (
+    "programming_language",
+    "framework",
+    "database",
+    "cloud",
+    "devops",
+    "data_ai",
+    "os",
+    "networking",
+    "security",
+    "enterprise_software",
+    "embedded_automation",
+    "tool",
+    "methodology",
+    "other",
+)
+
+MAX_DESCRIPTION_CHARS = 6000
+
+# The prompt is plain text with two placeholders so Spark can build the same string with
+# concat() (see stackometer.silver.prompt_column). Keep it free of other {braces}.
+PROMPT_TEMPLATE = (
+    "You extract IT skills from German job postings.\n"
+    "List every concrete technical skill the posting asks for: programming languages, "
+    "frameworks, libraries, databases, cloud platforms and services, DevOps and infrastructure "
+    "tools, operating systems, networking, security, data and AI tools, enterprise software "
+    "(e.g. SAP modules), PLC/embedded systems, IT tools, methodologies (e.g. Scrum, ITIL) and IT "
+    "certifications.\n"
+    "Do NOT list soft skills, spoken languages, degrees, years of experience, driving licences, "
+    "benefits, or generic phrases such as 'IT-Kenntnisse' or 'Softwareentwicklung'.\n"
+    "Use the usual English product name (e.g. 'Kubernetes', 'Microsoft Azure', 'SAP S/4HANA'). "
+    "One product or skill per entry: split lists like 'Java/Kotlin' and combined names like "
+    "'Siemens Step7 TIA Portal and Classic' into 'Siemens STEP 7' and 'Siemens TIA Portal'. "
+    "Do not list job roles or broad fields such as 'AI', 'Data Science' or 'IT-Support'.\n"
+    "Also count skills named only in the title (e.g. 'SAP HCM Consultant' -> 'SAP HCM').\n"
+    "category is one of: " + ", ".join(CATEGORIES) + ".\n"
+    "required is false only when the posting marks the skill as optional "
+    "(e.g. 'wünschenswert', 'von Vorteil', 'idealerweise', 'nice to have').\n"
+    "If the posting asks for no technical skills, return an empty list.\n"
+    "\n"
+    "Title: {title}\n"
+    "\n"
+    "Posting:\n"
+    "{description}"
+)
+
+# JSON schema passed to ai_query(..., responseFormat => ...), so the model returns valid JSON.
+RESPONSE_FORMAT = json.dumps({
+    "type": "json_schema",
+    "json_schema": {
+        "name": "posting_skills",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "skills": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "category": {"type": "string", "enum": list(CATEGORIES)},
+                            "required": {"type": "boolean"},
+                        },
+                        "required": ["name", "category", "required"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["skills"],
+            "additionalProperties": False,
+        },
+    },
+}, separators=(",", ":"))
+
+
+def build_prompt(title: str | None, description: str | None,
+                 max_chars: int = MAX_DESCRIPTION_CHARS) -> str:
+    return PROMPT_TEMPLATE.replace("{title}", title or "").replace(
+        "{description}", (description or "")[:max_chars])
+
+
+def parse_response(text: str | None) -> list[dict]:
+    """Parse the model's JSON into ``[{"name", "category", "required"}]``.
+
+    Tolerates code fences, a bare list instead of ``{"skills": [...]}``, plain strings as
+    items, and missing fields. Returns [] for anything unparseable.
+    """
+    if not text:
+        return []
+    text = text.strip()
+    fence = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, re.DOTALL)
+    if fence:
+        text = fence.group(1)
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return []
+    items = data.get("skills") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return []
+    out = []
+    for item in items:
+        if isinstance(item, str):
+            item = {"name": item}
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        category = item.get("category")
+        required = item.get("required")
+        out.append({
+            "name": name.strip(),
+            "category": category if isinstance(category, str) else None,
+            "required": required if isinstance(required, bool) else True,
+        })
+    return out
+
+
+# canonical name -> (category, aliases). Aliases are matched case-insensitively after
+# cleanup; the canonical name itself always matches.
+CANONICAL: dict[str, tuple[str, list[str]]] = {
+    # programming languages
+    "Python": ("programming_language", []),
+    "Java": ("programming_language", []),
+    "JavaScript": ("programming_language", ["js", "java script", "ecmascript"]),
+    "TypeScript": ("programming_language", ["ts"]),
+    "C#": ("programming_language", ["c sharp", "csharp"]),
+    "C++": ("programming_language", ["cpp"]),
+    "C": ("programming_language", ["ansi c", "embedded c"]),
+    "Go": ("programming_language", ["golang"]),
+    "Kotlin": ("programming_language", []),
+    "PHP": ("programming_language", []),
+    "Rust": ("programming_language", []),
+    "Scala": ("programming_language", []),
+    "SQL": ("programming_language", []),
+    "PowerShell": ("programming_language", ["power shell"]),
+    "Bash": ("programming_language", ["shell scripting", "bash scripting", "shell"]),
+    "ABAP": ("enterprise_software", ["sap abap", "abap oo"]),
+    "VBA": ("programming_language", []),
+    # frameworks
+    "Spring Boot": ("framework", ["spring", "springboot", "spring framework"]),
+    ".NET": ("framework", ["dotnet", ".net core", "asp.net", "asp.net core", ".net framework",
+                           "net", "net core", "net framework"]),
+    "React": ("framework", ["react.js", "reactjs"]),
+    "Angular": ("framework", ["angularjs", "angular.js"]),
+    "Vue.js": ("framework", ["vue", "vuejs"]),
+    "Node.js": ("framework", ["node", "nodejs"]),
+    "Django": ("framework", []),
+    "Flask": ("framework", []),
+    "FastAPI": ("framework", []),
+    "Qt": ("framework", []),
+    # databases
+    "PostgreSQL": ("database", ["postgres", "postgre sql"]),
+    "MySQL": ("database", []),
+    "Microsoft SQL Server": ("database", ["ms sql", "mssql", "ms sql server", "sql server"]),
+    "Oracle Database": ("database", ["oracle db", "oracle"]),
+    "MongoDB": ("database", ["mongo"]),
+    "Redis": ("database", []),
+    # cloud
+    "AWS": ("cloud", ["amazon web services"]),
+    "Microsoft Azure": ("cloud", ["azure", "ms azure"]),
+    "Google Cloud": ("cloud", ["gcp", "google cloud platform"]),
+    "Microsoft 365": ("cloud", ["m365", "office 365", "o365", "ms 365"]),
+    # devops
+    "Kubernetes": ("devops", ["k8s"]),
+    "Docker": ("devops", []),
+    "Terraform": ("devops", []),
+    "Ansible": ("devops", []),
+    "Git": ("devops", []),
+    "GitLab": ("devops", ["gitlab ci", "gitlab ci/cd"]),
+    "GitHub Actions": ("devops", []),
+    "Jenkins": ("devops", []),
+    "Azure DevOps": ("devops", ["ado", "azure devops server", "tfs"]),
+    "CI/CD": ("devops", ["ci / cd", "ci-cd", "ci/cd pipelines", "ci/cd pipeline", "ci/cd-pipelines",
+                         "continuous integration", "continuous delivery"]),
+    "Infrastructure as Code": ("devops", ["iac"]),
+    "OpenShift": ("devops", ["red hat openshift"]),
+    "Helm": ("devops", []),
+    "VMware": ("devops", ["vmware vsphere", "vsphere", "esxi"]),
+    # data & AI
+    "Apache Spark": ("data_ai", ["spark", "pyspark"]),
+    "Databricks": ("data_ai", []),
+    "Azure Synapse Analytics": ("data_ai", ["azure synapse", "synapse", "synapse analytics"]),
+    "Azure Data Factory": ("data_ai", ["adf"]),
+    "dbt": ("data_ai", ["data build tool"]),
+    "Power BI": ("data_ai", ["powerbi", "ms power bi", "microsoft power bi"]),
+    "Tableau": ("data_ai", []),
+    "Apache Kafka": ("data_ai", ["kafka"]),
+    "Machine Learning": ("data_ai", ["ml"]),
+    # operating systems
+    "Linux": ("os", []),
+    "Windows": ("os", ["microsoft windows", "ms windows", "windows client"]),
+    "Windows Server": ("os", ["microsoft windows server", "ms windows server"]),
+    "macOS": ("os", ["mac os", "mac os x"]),
+    # networking & security
+    "Active Directory": ("networking", ["ad", "ms active directory", "microsoft active directory"]),
+    "TCP/IP": ("networking", ["tcp / ip"]),
+    "DNS": ("networking", []),
+    "DHCP": ("networking", []),
+    "Cisco": ("networking", []),
+    "Firewall": ("security", ["firewalls"]),
+    "REST APIs": ("other", ["rest", "rest api", "restful", "restful apis"]),
+    "GraphQL": ("other", []),
+    # enterprise software
+    "SAP S/4HANA": ("enterprise_software", ["s/4hana", "s4hana", "sap s4hana", "sap s/4 hana"]),
+    "SAP": ("enterprise_software", ["sap erp", "sap r/3"]),
+    "Microsoft Dynamics 365": ("enterprise_software", ["dynamics 365", "ms dynamics", "dynamics"]),
+    "Salesforce": ("enterprise_software", []),
+    # embedded & automation
+    "PLC": ("embedded_automation", ["sps", "sps-programmierung", "speicherprogrammierbare steuerung"]),
+    "Siemens TIA Portal": ("embedded_automation", ["tia portal", "tia", "siemens simatic tia portal"]),
+    "Siemens SINAMICS": ("embedded_automation", ["sinamics"]),
+    "Siemens STEP 7": ("embedded_automation", ["step 7", "step7", "simatic step 7", "simatic step7",
+                                                   "siemens step7", "siemens simatic step7",
+                                                   "siemens simatic step 7"]),
+    # tools
+    "Jira": ("tool", ["atlassian jira"]),
+    "Confluence": ("tool", ["atlassian confluence"]),
+    "Microsoft Office": ("tool", ["ms office", "office"]),
+    "Microsoft Excel": ("tool", ["excel", "ms excel"]),
+    # methodologies
+    "Scrum": ("methodology", []),
+    "Agile": ("methodology", ["agile methods", "agile methoden", "agile development"]),
+    "ITIL": ("methodology", []),
+    "Kanban": ("methodology", []),
+}
+
+# Things the model sometimes returns although the prompt excludes them.
+IGNORED = {
+    "deutsch", "deutschkenntnisse", "englisch", "englischkenntnisse", "german", "english",
+    "teamfähigkeit", "kommunikationsstärke", "teamwork", "communication", "führerschein",
+    "it-kenntnisse", "it kenntnisse", "softwareentwicklung", "software development",
+    "programmierung", "programming", "edv-kenntnisse", "edv kenntnisse",
+}
+
+_ALIASES: dict[str, str] = {}
+for _canonical, (_cat, _aliases) in CANONICAL.items():
+    for _a in [_canonical, *_aliases]:
+        _ALIASES[_a.lower()] = _canonical
+
+_VERSION = re.compile(r"\s+v?\d+(?:\.\d+)*(?:\s*(?:lts|sp\d+))?$", re.IGNORECASE)
+# Model numbers such as "SINAMICS S120" or "SINAMICS G120"
+_MODEL = re.compile(r"\s+[a-z]{0,2}\d{2,4}[a-z]?$", re.IGNORECASE)
+
+
+def _clean(name: str) -> str:
+    name = re.sub(r"\s+", " ", name).strip(" -–•*,;:")
+    return name.rstrip(".")
+
+
+def normalize(name: str | None, category: str | None = None) -> tuple[str, str] | None:
+    """Map a raw skill to ``(canonical_name, category)``; ``None`` if it's not a skill."""
+    if not name:
+        return None
+    cleaned = _clean(name)
+    key = cleaned.lower()
+    if not key or key in IGNORED:
+        return None
+    canonical = _ALIASES.get(key)
+    if canonical is None:
+        # "Python 3.12", "Windows 11" -> retry without the version
+        for pattern in (_VERSION, _MODEL):
+            stripped = pattern.sub("", cleaned)
+            if stripped != cleaned and (canonical := _ALIASES.get(stripped.lower())):
+                break
+    if canonical is not None:
+        return canonical, CANONICAL[canonical][0]
+    return cleaned, category if category in CATEGORIES else "other"
+
+
+def extract_skills(response: str | None) -> list[dict]:
+    """Parse + normalize one model response into unique ``{skill, category, required, raw_name}``.
+
+    When the model lists a skill twice, it counts as required if either entry is required.
+    """
+    by_skill: dict[str, dict] = {}
+    for item in parse_response(response):
+        norm = normalize(item["name"], item["category"])
+        if norm is None:
+            continue
+        skill, category = norm
+        if skill in by_skill:
+            by_skill[skill]["required"] = by_skill[skill]["required"] or item["required"]
+        else:
+            by_skill[skill] = {"skill": skill, "category": category,
+                               "required": item["required"], "raw_name": item["name"]}
+    return list(by_skill.values())

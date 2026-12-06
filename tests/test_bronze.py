@@ -1,44 +1,14 @@
 """Runs the real MERGE on a local Delta table. Skipped if pyspark/delta-spark aren't installed."""
 
 import json
-import os
-import re
-import shutil
-import subprocess
 
 import pytest
 
-pytest.importorskip("pyspark")
-pytest.importorskip("delta")
+from conftest import require_local_spark
 
-
-def _java_major() -> int | None:
-    """Major version of the java that Spark will use, or None if there is none."""
-    home = os.environ.get("JAVA_HOME")
-    java = os.path.join(home, "bin", "java") if home else shutil.which("java")
-    if not java or not os.path.exists(java) and not shutil.which(java):
-        return None
-    try:
-        out = subprocess.run([java, "-version"], capture_output=True, text=True, timeout=30).stderr
-    except OSError:
-        return None
-    m = re.search(r'version "(\d+)(?:\.(\d+))?', out)
-    if not m:
-        return None
-    major = int(m.group(1))
-    return int(m.group(2)) if major == 1 else major  # "1.8" -> 8
-
-
-_JAVA = _java_major()
-if _JAVA is None or _JAVA < 17:
-    pytest.skip(
-        f"Spark 4 needs Java 17 or 21 (found: {_JAVA or 'none'}). "
-        "Install one, e.g. `sudo apt install openjdk-21-jre-headless`, then re-run.",
-        allow_module_level=True,
-    )
+require_local_spark()
 
 from stackometer import bronze  # noqa: E402
-from stackometer.bronze_local import build_spark  # noqa: E402
 
 
 def row(id_, fetched_at, **kw):
@@ -51,14 +21,6 @@ def write(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
     return str(path)
-
-
-@pytest.fixture(scope="module")
-def spark():
-    s = build_spark()
-    s.sparkContext.setLogLevel("ERROR")
-    yield s
-    s.stop()
 
 
 def test_merge_upserts_and_tracks_first_last_seen(spark, tmp_path):
