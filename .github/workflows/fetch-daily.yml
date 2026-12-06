@@ -1,0 +1,57 @@
+name: Fetch job postings
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # daily 05:00 UTC (06:00/07:00 in Germany)
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max postings per board (empty = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write   # only used if DATABRICKS_AUTH_TYPE=github-oidc (federation)
+
+concurrency:
+  group: fetch-daily
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Fetch and upload to Databricks Volume
+        env:
+          # Service principal auth, no personal token. With OAuth M2M set the
+          # DATABRICKS_CLIENT_SECRET secret. With GitHub OIDC federation (needs an
+          # account-level federation policy) set the variable DATABRICKS_AUTH_TYPE to
+          # github-oidc and leave the secret out.
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+          VOLUME: ${{ vars.STACKOMETER_VOLUME || '/Volumes/stackometer/landing/raw' }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          python -m stackometer.fetch --upload --volume "$VOLUME" ${LIMIT:+--limit "$LIMIT"}
+
+      - name: Keep a copy of the files for 7 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: landing-${{ github.run_id }}
+          path: landing/
+          retention-days: 7
+          if-no-files-found: ignore

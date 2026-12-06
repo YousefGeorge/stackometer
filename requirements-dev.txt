@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+# Local bronze ingest (needs Java 17 or 21)
+pyspark>=4.0,<4.1
+delta-spark>=4.0,<4.1
