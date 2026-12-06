@@ -92,3 +92,11 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  website:
+    needs: fetch
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/site.yml
+    secrets: inherit
