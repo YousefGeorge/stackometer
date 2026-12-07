@@ -52,15 +52,21 @@ jobs:
           python -m stackometer.fetch --upload --volume "$VOLUME" ${LIMIT:+--limit "$LIMIT"}
 
       # The upload starts the Databricks job (file arrival trigger); wait until it is done
-      # so the website gets today's gold tables. Skipped when DATABRICKS_JOB_ID is not set.
+      # so the website gets today's gold tables. DATABRICKS_JOB_ID can be a secret or a
+      # variable; the step does nothing when neither is set.
       - name: Wait for the Databricks job
-        if: vars.DATABRICKS_JOB_ID != ''
         env:
+          DATABRICKS_JOB_ID: ${{ secrets.DATABRICKS_JOB_ID || vars.DATABRICKS_JOB_ID }}
           DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
           DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
           DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
           DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
-        run: python -m stackometer.wait_job --job-id "${{ vars.DATABRICKS_JOB_ID }}" --since "${{ steps.since.outputs.ms }}"
+        run: |
+          if [ -z "$DATABRICKS_JOB_ID" ]; then
+            echo "::warning::DATABRICKS_JOB_ID is not set, not waiting for the Databricks job"
+            exit 0
+          fi
+          python -m stackometer.wait_job --job-id "$DATABRICKS_JOB_ID" --since "${{ steps.since.outputs.ms }}"
 
       - name: Keep a copy of the files for 7 days
         if: always()
