@@ -18,7 +18,7 @@ CATEGORIES = (
     "cloud",
     "devops",
     "data_ai",
-    "os",
+    "systems_infrastructure",
     "networking",
     "security",
     "enterprise_software",
@@ -27,6 +27,10 @@ CATEGORIES = (
     "methodology",
     "other",
 )
+
+# Old category names in stored model responses -> current name. silver rebuilds
+# posting_skills from the raw responses, so renamed categories apply to old postings too.
+RENAMED_CATEGORIES = {"os": "systems_infrastructure"}
 
 MAX_DESCRIPTION_CHARS = 6000
 
@@ -47,6 +51,7 @@ PROMPT_TEMPLATE = (
     "Do not list job roles or broad fields such as 'AI', 'Data Science' or 'IT-Support'.\n"
     "Also count skills named only in the title (e.g. 'SAP HCM Consultant' -> 'SAP HCM').\n"
     "category is one of: " + ", ".join(CATEGORIES) + ".\n"
+    "systems_infrastructure covers operating systems, servers, virtualization and storage.\n"
     "required is false only when the posting marks the skill as optional "
     "(e.g. 'wünschenswert', 'von Vorteil', 'idealerweise', 'nice to have').\n"
     "If the posting asks for no technical skills, return an empty list.\n"
@@ -203,10 +208,10 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "Apache Kafka": ("data_ai", ["kafka"]),
     "Machine Learning": ("data_ai", ["ml"]),
     # operating systems
-    "Linux": ("os", []),
-    "Windows": ("os", ["microsoft windows", "ms windows", "windows client"]),
-    "Windows Server": ("os", ["microsoft windows server", "ms windows server"]),
-    "macOS": ("os", ["mac os", "mac os x"]),
+    "Linux": ("systems_infrastructure", []),
+    "Windows": ("systems_infrastructure", ["microsoft windows", "ms windows", "windows client"]),
+    "Windows Server": ("systems_infrastructure", ["microsoft windows server", "ms windows server"]),
+    "macOS": ("systems_infrastructure", ["mac os", "mac os x"]),
     # networking & security
     "Active Directory": ("networking", ["ad", "ms active directory", "microsoft active directory"]),
     "TCP/IP": ("networking", ["tcp / ip"]),
@@ -280,6 +285,7 @@ def normalize(name: str | None, category: str | None = None) -> tuple[str, str] 
                 break
     if canonical is not None:
         return canonical, CANONICAL[canonical][0]
+    category = RENAMED_CATEGORIES.get(category, category)
     return cleaned, category if category in CATEGORIES else "other"
 
 

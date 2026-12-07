@@ -29,7 +29,7 @@ DEFAULT_ENDPOINT = "databricks-gpt-oss-120b"
 # Bump when PROMPT_TEMPLATE or RESPONSE_FORMAT changes meaningfully. Stored with each
 # extraction; postings made with an older version are re-sent only if you ask for it
 # (``pending_postings(..., prompt_version=...)``).
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2  # 2: category os -> systems_infrastructure
 
 EXTRACTIONS_COLUMNS = """
     source         STRING    NOT NULL,

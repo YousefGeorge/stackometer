@@ -73,8 +73,8 @@ def test_parse_response_skips_bad_items_and_defaults_fields():
     ("KUBERNETES", ("Kubernetes", "devops")),
     ("Java 17", ("Java", "programming_language")),
     ("Python 3.12", ("Python", "programming_language")),
-    ("Windows 11", ("Windows", "os")),
-    ("Windows Server 2022", ("Windows Server", "os")),
+    ("Windows 11", ("Windows", "systems_infrastructure")),
+    ("Windows Server 2022", ("Windows Server", "systems_infrastructure")),
     (".NET Core", (".NET", "framework")),
     ("NET Framework", (".NET", "framework")),
     ("MS SQL", ("Microsoft SQL Server", "database")),
@@ -122,3 +122,7 @@ def test_extract_skills_dedupes_after_normalization():
         {"skill": "Kubernetes", "category": "devops", "required": True, "raw_name": "k8s"},
         {"skill": "dbt", "category": "data_ai", "required": False, "raw_name": "dbt"},
     ]
+
+
+def test_old_os_category_maps_to_systems_infrastructure():
+    assert normalize("FreeBSD", "os") == ("FreeBSD", "systems_infrastructure")
