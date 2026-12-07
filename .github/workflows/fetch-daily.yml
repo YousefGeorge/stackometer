@@ -23,6 +23,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
+      # Fail early, naming every missing secret, instead of failing halfway through.
+      - name: Check required secrets
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          DATABRICKS_JOB_ID: ${{ secrets.DATABRICKS_JOB_ID || vars.DATABRICKS_JOB_ID }}
+          DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+        run: |
+          required="DATABRICKS_HOST DATABRICKS_CLIENT_ID DATABRICKS_JOB_ID"
+          # GitHub OIDC federation needs no client secret.
+          [ "$DATABRICKS_AUTH_TYPE" = "github-oidc" ] || required="$required DATABRICKS_CLIENT_SECRET"
+          missing=0
+          for name in $required; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret $name (Settings > Secrets and variables > Actions)"
+              missing=1
+            fi
+          done
+          exit $missing
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -52,8 +73,7 @@ jobs:
           python -m stackometer.fetch --upload --volume "$VOLUME" ${LIMIT:+--limit "$LIMIT"}
 
       # The upload starts the Databricks job (file arrival trigger); wait until it is done
-      # so the website gets today's gold tables. DATABRICKS_JOB_ID can be a secret or a
-      # variable; the step does nothing when neither is set.
+      # so the website gets today's gold tables. DATABRICKS_JOB_ID can be a secret or a variable.
       - name: Wait for the Databricks job
         env:
           DATABRICKS_JOB_ID: ${{ secrets.DATABRICKS_JOB_ID || vars.DATABRICKS_JOB_ID }}
@@ -61,12 +81,7 @@ jobs:
           DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
           DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
           DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
-        run: |
-          if [ -z "$DATABRICKS_JOB_ID" ]; then
-            echo "::warning::DATABRICKS_JOB_ID is not set, not waiting for the Databricks job"
-            exit 0
-          fi
-          python -m stackometer.wait_job --job-id "$DATABRICKS_JOB_ID" --since "${{ steps.since.outputs.ms }}"
+        run: python -m stackometer.wait_job --job-id "$DATABRICKS_JOB_ID" --since "${{ steps.since.outputs.ms }}"
 
       - name: Keep a copy of the files for 7 days
         if: always()
