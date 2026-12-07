@@ -127,10 +127,12 @@ function rankAndFilter(rows, f) {
 
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-/** Sequential scale: one hue from --seq-0 (low) to --seq-1 (high). */
+/** Sequential scale through three stops: --seq-0 (low), --seq-mid, --seq-1 (high). */
 function seqColor(t) {
-  const a = hexToRgb(cssVar("--seq-0")), b = hexToRgb(cssVar("--seq-1"));
-  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, t)))).join(",")})`;
+  t = Math.max(0, Math.min(1, t));
+  const [from, to, u] = t < 0.5 ? ["--seq-0", "--seq-mid", t * 2] : ["--seq-mid", "--seq-1", t * 2 - 1];
+  const a = hexToRgb(cssVar(from)), b = hexToRgb(cssVar(to));
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(",")})`;
 }
 
 function useChart(makeConfig, deps) {
@@ -156,7 +158,7 @@ function baseOptions() {
 }
 
 function TopChart({ rows, onPick, selected, theme, unit }) {
-  const top = rows.slice(0, 15);
+  const top = rows.slice(0, 10);
   const canvas = useChart(() => {
     const o = baseOptions();
     o.indexAxis = "y";
@@ -180,7 +182,7 @@ function TopChart({ rows, onPick, selected, theme, unit }) {
     };
   }, [rows, theme, selected]);
   if (!top.length) return html`<p class="empty">No skills match these filters.</p>`;  // eslint-disable-line
-  return html`<div class="chart-box" style=${{ height: `${top.length * 28 + 40}px` }}>
+  return html`<div class="chart-box" style=${{ height: `${top.length * 36 + 40}px` }}>
     <canvas ref=${canvas} role="img" aria-label="Bar chart of the top skills by share of postings"></canvas></div>`;
 }
 
@@ -232,9 +234,9 @@ function GermanyMap({ data, state, skill, onPick, theme }) {
   const shown = hover || state;
   void theme;  // colors come from CSS variables; re-render on theme change
   return html`<div class="map-wrap">
-    <svg viewBox=${`0 0 ${data.map.width} ${data.map.height}`} class="map" role="group"
+    <div class="map-holder"><svg viewBox=${`0 0 ${data.map.width} ${data.map.height}`} class="map" role="group"
       aria-label="Map of Germany by state">
-      ${data.map.states.map((s) => {
+      ${[...data.map.states].sort((a, b) => (a.name === state) - (b.name === state)).map((s) => {
         const v = value(s.name);
         const fill = !hasData || v == null ? cssVar("--map-empty") : seqColor(max > min ? (v - min) / (max - min) : 1);
         return html`<path d=${s.d} fill=${fill} class=${`state${state === s.name ? " sel" : ""}`}
@@ -244,7 +246,7 @@ function GermanyMap({ data, state, skill, onPick, theme }) {
           onMouseEnter=${() => setHover(s.name)} onMouseLeave=${() => setHover(null)}>
           <title>${s.name}: ${label(v)}</title></path>`;
       })}
-    </svg>
+    </svg></div>
     <div class="map-info">
       ${hasData ? html`
         <div class="map-readout">
@@ -446,7 +448,7 @@ function App({ data }) {
       onPick=${(s) => set({ skill: s })} onClose=${() => set({ skill: "" })} />`}
 
     <div class="split">
-      <section class="card">
+      <section class="card map-card">
         <h2>${f.skill ? `Where ${f.skill} is asked for` : "Where the jobs are"}</h2>
         <${GermanyMap} data=${data} state=${state} skill=${f.skill} theme=${themeKey}
           onPick=${(s) => set({ state: s })} />
@@ -462,7 +464,7 @@ function App({ data }) {
       </section>
     </div>
 
-    <section class="card table-card">
+    <section class=${`card table-card${rows.length ? "" : " is-empty"}`}>
       <h2>All skills <span class="badge">${rows.length}</span></h2>
       ${rows.length ? html`<div class="table-scroll"><table class="skills">
         <thead><tr>
