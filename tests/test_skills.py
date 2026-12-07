@@ -158,3 +158,21 @@ def test_multi_word_case_is_unified():
     assert normalize("Business Continuity Management (BCM)", "methodology")[0] == \
         "Business Continuity Management (BCM)"
     assert normalize("dbt", "data_ai") == ("dbt", "data_ai")
+
+
+def test_extra_aliases_belong_to_known_skills_and_dont_clash():
+    from stackometer.skills import EXTRA_ALIASES
+    assert set(EXTRA_ALIASES) <= set(CANONICAL)
+    owner = {}
+    for canonical, (_, aliases) in CANONICAL.items():
+        for a in [canonical, *aliases, *EXTRA_ALIASES.get(canonical, [])]:
+            assert owner.setdefault(a.lower(), canonical) == canonical, f"{a!r} maps to two skills"
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("S/4", "SAP S/4HANA"), ("S/4 HANA", "SAP S/4HANA"), ("SAP ECC", "SAP"),
+    ("T-SQL", "SQL"), ("C/C++", "C++"), ("Windows 10/11", "Windows"), ("Linux Server", "Linux"),
+    ("Azure Databricks", "Databricks"), ("PLC programming", "PLC"),
+])
+def test_proactive_aliases(raw, expected):
+    assert normalize(raw, "other")[0] == expected
