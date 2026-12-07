@@ -12,7 +12,7 @@ from pyspark.sql import functions as F
 
 LANDING_SCHEMA = """
     source STRING, id STRING, url STRING, title STRING, description STRING,
-    city STRING, posted_at STRING, fetched_at STRING
+    city STRING, region STRING, posted_at STRING, fetched_at STRING
 """
 
 TABLE_COLUMNS = """
@@ -22,6 +22,7 @@ TABLE_COLUMNS = """
     title       STRING,
     description STRING,
     city        STRING,
+    region      STRING    COMMENT 'Region (German state) of the work location',
     posted_at   DATE      COMMENT 'Publication date reported by the board',
     fetched_at  TIMESTAMP COMMENT 'When the latest version was fetched',
     first_seen  TIMESTAMP COMMENT 'First time we fetched this posting',
@@ -32,6 +33,10 @@ TABLE_COLUMNS = """
 def ensure_table(spark: SparkSession, table: str) -> None:
     """Create the bronze table if it doesn't exist. ``table`` is a name or delta.`path`."""
     spark.sql(f"CREATE TABLE IF NOT EXISTS {table} ({TABLE_COLUMNS}) USING DELTA")
+    # Columns added after the table was first created.
+    if "region" not in spark.table(table).columns:
+        spark.sql(f"ALTER TABLE {table} ADD COLUMNS (region STRING COMMENT "
+                  "'Region (German state) of the work location' AFTER city)")
 
 
 def read_landing(spark: SparkSession, files: list[str]) -> DataFrame:
@@ -60,13 +65,14 @@ def merge_into(spark: SparkSession, incoming: DataFrame, table: str) -> DataFram
             title       = s.title,
             description = coalesce(s.description, t.description),
             city        = s.city,
+            region      = coalesce(s.region, t.region),
             posted_at   = s.posted_at,
             fetched_at  = greatest(t.fetched_at, s.fetched_at),
             first_seen  = least(t.first_seen, s.fetched_at),
             last_seen   = greatest(t.last_seen, s.fetched_at)
         WHEN NOT MATCHED THEN INSERT
-            (source, id, url, title, description, city, posted_at, fetched_at, first_seen, last_seen)
-            VALUES (s.source, s.id, s.url, s.title, s.description, s.city, s.posted_at,
+            (source, id, url, title, description, city, region, posted_at, fetched_at, first_seen, last_seen)
+            VALUES (s.source, s.id, s.url, s.title, s.description, s.city, s.region, s.posted_at,
                     s.fetched_at, s.fetched_at, s.fetched_at)
     """)
 

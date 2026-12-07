@@ -184,6 +184,7 @@ class ArbeitsagenturBoard(AbstractJobBoard):
             raise ValueError("posting has no reference number")
 
         city = _city(search) or _city(details)
+        region = _region(search) or _region(details)
         posted = search.get("veroeffentlichungszeitraum") or {}
 
         return Posting(
@@ -195,11 +196,34 @@ class ArbeitsagenturBoard(AbstractJobBoard):
             description=_first(details, "stellenangebotsBeschreibung", "stellenbeschreibung")
             or _first(search, "stellenangebotsBeschreibung", "stellenbeschreibung"),
             city=city,
+            region=region,
             posted_at=_first(posted, "von")
             or _first(search, "aktuelleVeroeffentlichungsdatum", "veroeffentlichungsdatum")
             or _first(details, "aktuelleVeroeffentlichungsdatum", "ersteVeroeffentlichungsdatum"),
             fetched_at=fetched_at,
         )
+
+
+# The search API names states with enum constants (stellenlokationen[].adresse.region).
+STATES = {
+    "BADEN_WUERTTEMBERG": "Baden-Württemberg", "BAYERN": "Bayern", "BERLIN": "Berlin",
+    "BRANDENBURG": "Brandenburg", "BREMEN": "Bremen", "HAMBURG": "Hamburg", "HESSEN": "Hessen",
+    "MECKLENBURG_VORPOMMERN": "Mecklenburg-Vorpommern", "NIEDERSACHSEN": "Niedersachsen",
+    "NORDRHEIN_WESTFALEN": "Nordrhein-Westfalen", "RHEINLAND_PFALZ": "Rheinland-Pfalz",
+    "SAARLAND": "Saarland", "SACHSEN": "Sachsen", "SACHSEN_ANHALT": "Sachsen-Anhalt",
+    "SCHLESWIG_HOLSTEIN": "Schleswig-Holstein", "THUERINGEN": "Thüringen",
+}
+
+
+def _region(d: dict[str, Any]) -> str | None:
+    """German state of the first work location, or None (abroad, missing, unknown value)."""
+    locs = [(loc or {}).get("adresse") or {} for loc in d.get("stellenlokationen") or []]
+    locs += [d.get("arbeitsort") or {}] + list(d.get("arbeitsorte") or [])
+    for loc in locs:
+        value = (loc or {}).get("region")
+        if value:
+            return STATES.get(str(value).upper().replace("-", "_"))
+    return None
 
 
 def _city(d: dict[str, Any]) -> str | None:

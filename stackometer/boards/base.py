@@ -24,6 +24,7 @@ class Posting:
     title: str | None
     description: str | None
     city: str | None
+    region: str | None  # region: German state of the work location, e.g. "Bayern"
     posted_at: str | None  # ISO date (YYYY-MM-DD) as published by the board
     fetched_at: str  # ISO timestamp (UTC) of when we fetched it
 

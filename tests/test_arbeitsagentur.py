@@ -77,6 +77,7 @@ def test_normalize_prefers_details():
     assert p.title == "Senior Python Developer (m/w/d)"
     assert "Kubernetes" in p.description
     assert p.city == "Berlin"
+    assert p.region == "Berlin"
     assert p.posted_at == "2026-12-04"
     assert p.url == "https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1184867112-S"
 
@@ -127,5 +128,6 @@ def test_normalize_v6_search_item():
     assert p.id == "10000-1184867112-S"
     assert p.title == "Data Engineer (m/w/d)"
     assert p.city == "München"
+    assert p.region == "Bayern"
     assert p.posted_at == "2026-12-05"
     assert p.url.endswith("/jobdetail/10000-1184867112-S")

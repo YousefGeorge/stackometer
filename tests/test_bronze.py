@@ -13,7 +13,7 @@ from stackometer import bronze  # noqa: E402
 
 def row(id_, fetched_at, **kw):
     base = dict(source="arbeitsagentur", id=id_, url=f"https://x/{id_}", title="Dev", description="Python",
-                city="Berlin", posted_at="2026-12-04", fetched_at=fetched_at)
+                city="Berlin", region="Berlin", posted_at="2026-12-04", fetched_at=fetched_at)
     return {**base, **kw}
 
 
@@ -46,6 +46,7 @@ def test_merge_upserts_and_tracks_first_last_seen(spark, tmp_path):
     assert str(a["first_seen"]).startswith("2026-12-04")
     assert str(a["last_seen"]).startswith("2026-12-05")
     assert rows["b"]["title"] == "Dev v2"
+    assert a["region"] == "Berlin"
 
     # Re-loading the same file changes nothing.
     bronze.ingest(spark, [day2], table)
