@@ -3,6 +3,7 @@
 Examples:
     python -m stackometer.fetch --limit 20                # quick local test, no upload
     python -m stackometer.fetch --upload                  # what the daily GitHub job runs
+    python -m stackometer.fetch --days 30 --resume        # continue today's stopped fetch
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, default=None, help="stop after N postings per board (testing)")
     p.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
     p.add_argument("--no-details", action="store_true", help="skip description fetch (faster test)")
+    p.add_argument("--resume", action="store_true",
+                   help="keep today's file, skip postings already in it and append the rest")
     p.add_argument("--upload", action="store_true", help="upload to the Databricks Volume")
     p.add_argument("--volume", default=DEFAULT_VOLUME, help="Volume folder to upload into")
     args = p.parse_args(argv)
@@ -39,14 +42,18 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
 
     for name in args.boards:
-        board = BOARDS[name](
-            days=args.days, limit=args.limit, delay_seconds=args.delay, fetch_details=not args.no_details
-        )
         out_file = args.out / name / f"{day}.jsonl"
         out_file.parent.mkdir(parents=True, exist_ok=True)
+        done = _keep_complete_lines(out_file) if args.resume else set()
+        if done:
+            log.info("[%s] resuming: %d postings already in %s", name, len(done), out_file)
+        board = BOARDS[name](
+            days=args.days, limit=args.limit, delay_seconds=args.delay, fetch_details=not args.no_details,
+            skip_ids=done,
+        )
         count = with_desc = 0
         try:
-            with open(out_file, "w", encoding="utf-8") as fh:
+            with open(out_file, "a" if args.resume else "w", encoding="utf-8") as fh:
                 for posting in board.run():
                     fh.write(json.dumps(posting.to_dict(), ensure_ascii=False) + "\n")
                     count += 1
@@ -56,10 +63,26 @@ def main(argv: list[str] | None = None) -> int:
             failed = True
         log.info("[%s] wrote %d postings (%d with description) to %s", name, count, with_desc, out_file)
 
-        if args.upload and count:
+        if args.upload and (count or done):
             upload_to_volume(out_file, f"{args.volume}/{name}/{day}.jsonl")
 
     return 1 if failed else 0
+
+
+def _keep_complete_lines(path: Path) -> set[str]:
+    """Drop a half-written last line (from a killed run) and return the ids already in the file."""
+    if not path.exists():
+        return set()
+    ids: set[str] = set()
+    good: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            ids.add(json.loads(line)["id"])
+            good.append(line)
+        except (ValueError, KeyError):
+            continue
+    path.write_text("".join(l + "\n" for l in good), encoding="utf-8")
+    return ids
 
 
 if __name__ == "__main__":

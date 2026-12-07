@@ -63,6 +63,7 @@ class ArbeitsagenturBoard(AbstractJobBoard):
         limit: int | None = None,
         fetch_details: bool = True,
         session: requests.Session | None = None,
+        skip_ids: set[str] | None = None,
     ) -> None:
         self.days = days
         self.berufsfelder = list(berufsfelder)
@@ -71,6 +72,7 @@ class ArbeitsagenturBoard(AbstractJobBoard):
         self.delay_seconds = delay_seconds
         self.limit = limit
         self.fetch_details = fetch_details
+        self.skip_ids = skip_ids or set()  # already fetched: no detail request, not yielded
         self.session = session or requests.Session()
         self.session.headers.update(
             {"X-API-Key": API_KEY, "User-Agent": "stackometer/0.1 (personal research)"}
@@ -170,6 +172,8 @@ class ArbeitsagenturBoard(AbstractJobBoard):
     def fetch(self) -> Iterator[dict[str, Any]]:
         for n, item in enumerate(self._search(), start=1):
             refnr = _first(item, "referenznummer", "refnr")
+            if refnr in self.skip_ids:
+                continue
             details = self._details(refnr) if self.fetch_details else None
             if n % 100 == 0:
                 log.info("[%s] fetched %d postings", self.name, n)
