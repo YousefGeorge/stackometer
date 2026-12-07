@@ -2,7 +2,7 @@ name: Fetch job postings
 
 on:
   schedule:
-    - cron: "0 5 * * *"   # daily 05:00 UTC (06:00/07:00 in Germany)
+    - cron: "52 4 * * *"  # daily 04:52 UTC (05:52/06:52 in Germany); off the full hour, when GitHub delays or drops scheduled runs
   workflow_dispatch:
     inputs:
       limit:
