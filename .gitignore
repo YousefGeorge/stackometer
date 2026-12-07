@@ -10,3 +10,5 @@ derby.log
 .env
 # exported query results
 /*.csv
+# website data exported from Databricks (the sample data in site/data/sample is committed)
+/site/data/*.json
