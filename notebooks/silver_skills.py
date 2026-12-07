@@ -14,7 +14,7 @@
 
 dbutils.widgets.text("catalog", "stackometer", "Catalog")
 dbutils.widgets.text("endpoint", "databricks-gpt-oss-120b", "Model endpoint")
-dbutils.widgets.text("max_postings", "500", "Max postings sent to the model per run (0 = none)")
+dbutils.widgets.text("max_postings", "2000", "Max postings sent to the model per run (0 = none)")
 dbutils.widgets.dropdown("redo_older_prompts", "false", ["true", "false"],
                          "Re-extract postings made with an older prompt version")
 
