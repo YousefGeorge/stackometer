@@ -126,3 +126,35 @@ def test_extract_skills_dedupes_after_normalization():
 
 def test_old_os_category_maps_to_systems_infrastructure():
     assert normalize("FreeBSD", "os") == ("FreeBSD", "systems_infrastructure")
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("Azure AD", ("Microsoft Entra ID", "cloud")),
+    ("Entra ID", ("Microsoft Entra ID", "cloud")),
+    ("MS Teams", ("Microsoft Teams", "cloud")),
+    ("Amazon Web Services (AWS)", ("AWS", "cloud")),
+    ("Switch", ("Switches", "networking")),
+    ("Webservices", ("Web Services", "other")),
+    ("BSI-Grundschutz", ("BSI IT-Grundschutz", "security")),
+    ("ISO/IEC 27001", ("ISO 27001", "security")),
+    ("SAP Extended Warehouse Management", ("SAP EWM", "enterprise_software")),
+    ("IPSec", ("IPsec", "networking")),
+    ("Checkpoint", ("Check Point", "security")),
+    ("F‑Secure", ("F-Secure", "security")),  # non-breaking hyphen
+    ("VMware ESXi", ("VMware", "systems_infrastructure")),
+])
+def test_merged_aliases(raw, expected):
+    assert normalize(raw, "other") == expected
+
+
+@pytest.mark.parametrize("raw", ["Microsoft", "Learning", "Log Loss", "Brier Score"])
+def test_generic_terms_are_dropped(raw):
+    assert normalize(raw, "other") is None
+
+
+def test_multi_word_case_is_unified():
+    assert normalize("Data modeling", "other") == normalize("Data Modeling", "other")
+    assert normalize("Network management", "networking") == ("Network Management", "networking")
+    assert normalize("Business Continuity Management (BCM)", "methodology")[0] == \
+        "Business Continuity Management (BCM)"
+    assert normalize("dbt", "data_ai") == ("dbt", "data_ai")

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 
 CATEGORIES = (
     "programming_language",
@@ -177,10 +178,16 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "MongoDB": ("database", ["mongo"]),
     "Redis": ("database", []),
     # cloud
-    "AWS": ("cloud", ["amazon web services"]),
+    "AWS": ("cloud", ["amazon web services", "amazon web services (aws)"]),
     "Microsoft Azure": ("cloud", ["azure", "ms azure"]),
-    "Google Cloud": ("cloud", ["gcp", "google cloud platform"]),
+    "Google Cloud": ("cloud", ["gcp", "google cloud platform", "google cloud platform (gcp)"]),
     "Microsoft 365": ("cloud", ["m365", "office 365", "o365", "ms 365"]),
+    "Microsoft Entra ID": ("cloud", ["entra id", "azure ad", "azure active directory", "aad", "entra"]),
+    "Microsoft Intune": ("cloud", ["intune", "ms intune"]),
+    "Microsoft Teams": ("cloud", ["teams", "ms teams"]),
+    "Exchange Online": ("cloud", ["microsoft exchange online"]),
+    "SharePoint": ("cloud", ["microsoft sharepoint", "sharepoint online", "ms sharepoint"]),
+    "SAP BTP": ("cloud", ["sap business technology platform"]),
     # devops
     "Kubernetes": ("devops", ["k8s"]),
     "Docker": ("devops", []),
@@ -193,10 +200,10 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "Azure DevOps": ("devops", ["ado", "azure devops server", "tfs"]),
     "CI/CD": ("devops", ["ci / cd", "ci-cd", "ci/cd pipelines", "ci/cd pipeline", "ci/cd-pipelines",
                          "continuous integration", "continuous delivery"]),
-    "Infrastructure as Code": ("devops", ["iac"]),
+    "Infrastructure as Code": ("devops", ["iac", "infrastructure-as-code"]),
     "OpenShift": ("devops", ["red hat openshift"]),
     "Helm": ("devops", []),
-    "VMware": ("devops", ["vmware vsphere", "vsphere", "esxi"]),
+    "VMware": ("systems_infrastructure", ["vmware vsphere", "vsphere", "esxi", "vmware esxi"]),
     # data & AI
     "Apache Spark": ("data_ai", ["spark", "pyspark"]),
     "Databricks": ("data_ai", []),
@@ -212,6 +219,9 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "Windows": ("systems_infrastructure", ["microsoft windows", "ms windows", "windows client"]),
     "Windows Server": ("systems_infrastructure", ["microsoft windows server", "ms windows server"]),
     "macOS": ("systems_infrastructure", ["mac os", "mac os x"]),
+    "Hyper-V": ("systems_infrastructure", ["microsoft hyper-v", "ms hyper-v"]),
+    "Backup": ("systems_infrastructure", ["backups", "backup/restore", "backup and recovery",
+                                          "backup & recovery", "backup und recovery"]),
     # networking & security
     "Active Directory": ("networking", ["ad", "ms active directory", "microsoft active directory"]),
     "TCP/IP": ("networking", ["tcp / ip"]),
@@ -219,9 +229,25 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "DHCP": ("networking", []),
     "Cisco": ("networking", []),
     "Firewall": ("security", ["firewalls"]),
-    "REST APIs": ("other", ["rest", "rest api", "restful", "restful apis"]),
+    "Switches": ("networking", ["switch", "switching", "netzwerk-switches"]),
+    "Routers": ("networking", ["router", "routing und switching"]),
+    "IPsec": ("networking", ["ipsec vpn"]),
+    "Check Point": ("security", ["checkpoint"]),
+    "F-Secure": ("security", []),
+    "Identity and Access Management": ("security", ["iam", "identity & access management",
+                                                    "identity & access management (iam)",
+                                                    "identity and access management (iam)"]),
+    "ISO 27001": ("security", ["iso/iec 27001", "iso 27001:2022", "iso/iec 27001:2022"]),
+    "BSI IT-Grundschutz": ("security", ["it-grundschutz", "bsi grundschutz", "bsi-grundschutz",
+                                        "bsi it grundschutz"]),
+    "Web Services": ("other", ["webservice", "webservices", "web service"]),
+    "REST APIs": ("other", ["rest", "rest api", "restful", "restful apis", "api", "apis"]),
     "GraphQL": ("other", []),
     # enterprise software
+    "SAP EWM": ("enterprise_software", ["sap extended warehouse management"]),
+    "SAP VC": ("enterprise_software", ["sap variant configuration"]),
+    "SAP CO": ("enterprise_software", ["sap controlling"]),
+    "SAP FI": ("enterprise_software", ["sap finance", "sap financial accounting"]),
     "SAP S/4HANA": ("enterprise_software", ["s/4hana", "s4hana", "sap s4hana", "sap s/4 hana"]),
     "SAP": ("enterprise_software", ["sap erp", "sap r/3"]),
     "Microsoft Dynamics 365": ("enterprise_software", ["dynamics 365", "ms dynamics", "dynamics"]),
@@ -238,6 +264,7 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "Confluence": ("tool", ["atlassian confluence"]),
     "Microsoft Office": ("tool", ["ms office", "office"]),
     "Microsoft Excel": ("tool", ["excel", "ms excel"]),
+    "Microsoft Exchange": ("tool", ["exchange", "exchange server", "microsoft exchange server"]),
     # methodologies
     "Scrum": ("methodology", []),
     "Agile": ("methodology", ["agile methods", "agile methoden", "agile development"]),
@@ -251,7 +278,15 @@ IGNORED = {
     "teamfähigkeit", "kommunikationsstärke", "teamwork", "communication", "führerschein",
     "it-kenntnisse", "it kenntnisse", "softwareentwicklung", "software development",
     "programmierung", "programming", "edv-kenntnisse", "edv kenntnisse",
+    # too generic to tell anything (a vendor or field, not a skill)
+    "microsoft", "hp", "learning", "networking", "it security", "it-security",
+    # evaluation metrics and statistics terms from data science postings
+    "brier score", "log loss", "average precision", "isotonic regression",
+    "bootstrap confidence intervals", "distribution shift", "concept drift", "embargo",
 }
+
+# Small words that stay lowercase when a multi-word skill is title-cased.
+_SMALL_WORDS = {"and", "or", "of", "for", "with", "to", "in", "on", "the", "und", "as", "a"}
 
 _ALIASES: dict[str, str] = {}
 for _canonical, (_cat, _aliases) in CANONICAL.items():
@@ -263,9 +298,26 @@ _VERSION = re.compile(r"\s+v?\d+(?:\.\d+)*(?:\s*(?:lts|sp\d+))?$", re.IGNORECASE
 _MODEL = re.compile(r"\s+[a-z]{0,2}\d{2,4}[a-z]?$", re.IGNORECASE)
 
 
+# Hyphen and dash look-alikes (e.g. the non-breaking hyphen in "F\u2011Secure").
+_DASHES = re.compile("[\u2010\u2011\u2012\u2013\u2212]")
+
+
 def _clean(name: str) -> str:
-    name = re.sub(r"\s+", " ", name).strip(" -–•*,;:")
+    name = _DASHES.sub("-", unicodedata.normalize("NFKC", name))
+    name = re.sub(r"\s+", " ", name).strip(" -•*,;:")
     return name.rstrip(".")
+
+
+def _title(name: str) -> str:
+    """Capitalize lowercase words of multi-word names so "Data modeling" == "Data Modeling".
+
+    Single words keep their case ("dbt", "macOS"); mixed-case words are left alone.
+    """
+    words = name.split(" ")
+    if len(words) < 2:
+        return name
+    return " ".join(w if (i and w in _SMALL_WORDS) or not w.islower() else w[0].upper() + w[1:]
+                    for i, w in enumerate(words))
 
 
 def normalize(name: str | None, category: str | None = None) -> tuple[str, str] | None:
@@ -286,7 +338,7 @@ def normalize(name: str | None, category: str | None = None) -> tuple[str, str] 
     if canonical is not None:
         return canonical, CANONICAL[canonical][0]
     category = RENAMED_CATEGORIES.get(category, category)
-    return cleaned, category if category in CATEGORIES else "other"
+    return _title(cleaned), category if category in CATEGORIES else "other"
 
 
 def extract_skills(response: str | None) -> list[dict]:
