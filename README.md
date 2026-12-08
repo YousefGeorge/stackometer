@@ -5,6 +5,15 @@ postings from the [Bundesagentur für Arbeit job search](https://www.arbeitsagen
 every day, extracts the skills with an LLM, counts them, and publishes the result as a
 one-page website with the top skills, categories, weekly trends and a map by region.
 
+**Live [site](https://yousefgeorge.github.io/stackometer/):**
+
+[![Stackometer website](docs/screenshot.png)](https://yousefgeorge.github.io/stackometer/)
+
+**Findings as of 8 Dec 2026** (16,722 postings from the previous 30 days; see the live site for current numbers): over half of the postings
+with a known location (54%) are in Baden-Württemberg, Nordrhein-Westfalen and Bayern. The most
+requested skills are for IT operations and administration: Windows (14.5% of postings), Linux
+(11.4%), Microsoft 365, Windows Server and Active Directory.
+
 ## How it works
 
 ```
@@ -18,12 +27,12 @@ GitHub Actions (daily, 04:52 UTC)
   export_site (SQL warehouse) ──► site/data/*.json ──► GitHub Pages
 ```
 
-| Layer | Where | What it holds |
-|---|---|---|
-| Landing | `/Volumes/stackometer/landing/raw/<board>/<date>.jsonl` | One file per board and day, as fetched |
-| Bronze | `stackometer.bronze.postings` | One row per posting (merged from all landing files), incl. region |
-| Silver | `stackometer.silver.posting_extractions`, `posting_skills` | Model output per posting, and one row per posting and canonical skill |
-| Gold | `stackometer.gold.skill_demand`, `category_demand`, `skill_weekly`, … | Shares and trends over the last 30 days |
+| Layer   | Where                                                                 | What it holds                                                         |
+| ------- | --------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Landing | `/Volumes/stackometer/landing/raw/<board>/<date>.jsonl`               | One file per board and day, as fetched                                |
+| Bronze  | `stackometer.bronze.postings`                                         | One row per posting (merged from all landing files), incl. region     |
+| Silver  | `stackometer.silver.posting_extractions`, `posting_skills`            | Model output per posting, and one row per posting and canonical skill |
+| Gold    | `stackometer.gold.skill_demand`, `category_demand`, `skill_weekly`, … | Shares and trends over the last 30 days                               |
 
 - **Fetch** (`stackometer/fetch.py`, `stackometer/boards/`): pages through the job search per
   Berufsfeld and loads each posting's description. Boards share one `Posting` schema, so more
@@ -67,15 +76,15 @@ Load it with `set -a; . ./.env; set +a`.
 
 ### GitHub
 
-| Name | Kind | Needed for |
-|---|---|---|
-| `DATABRICKS_HOST` | secret | upload, wait, export |
-| `DATABRICKS_CLIENT_ID` | secret | upload, wait, export |
-| `DATABRICKS_CLIENT_SECRET` | secret | upload, wait, export (not with `github-oidc`) |
-| `DATABRICKS_JOB_ID` | secret or variable | waiting for the job before the export |
-| `DATABRICKS_WAREHOUSE_ID` | variable | optional, export |
-| `DATABRICKS_AUTH_TYPE` | variable | optional, `github-oidc` for federation |
-| `STACKOMETER_VOLUME` | variable | optional, defaults to `/Volumes/stackometer/landing/raw` |
+| Name                       | Kind               | Needed for                                               |
+| -------------------------- | ------------------ | -------------------------------------------------------- |
+| `DATABRICKS_HOST`          | secret             | upload, wait, export                                     |
+| `DATABRICKS_CLIENT_ID`     | secret             | upload, wait, export                                     |
+| `DATABRICKS_CLIENT_SECRET` | secret             | upload, wait, export (not with `github-oidc`)            |
+| `DATABRICKS_JOB_ID`        | secret or variable | waiting for the job before the export                    |
+| `DATABRICKS_WAREHOUSE_ID`  | variable           | optional, export                                         |
+| `DATABRICKS_AUTH_TYPE`     | variable           | optional, `github-oidc` for federation                   |
+| `STACKOMETER_VOLUME`       | variable           | optional, defaults to `/Volumes/stackometer/landing/raw` |
 
 Set **Settings → Pages → Source** to **GitHub Actions**.
 
