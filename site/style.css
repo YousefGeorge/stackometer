@@ -247,3 +247,9 @@ body::after {
 /* Sticky filter bar: frosted instead of a solid strip over the background. */
 .controls { background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(10px); }
 
+
+/* ---------------------------------------------------------------- no JavaScript (index.html <noscript>) */
+.static { padding-top: 32px; padding-bottom: 40px; }
+.static h1 { margin: 0 0 8px; font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; }
+.static ol { padding-left: 1.6em; line-height: 1.8; }
+.static .muted { color: var(--text-2); font-size: .9rem; }

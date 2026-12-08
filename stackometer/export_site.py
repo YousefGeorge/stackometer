@@ -18,6 +18,7 @@ example postings.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import logging
 import os
@@ -31,6 +32,7 @@ from pathlib import Path
 log = logging.getLogger("stackometer.export_site")
 
 DEFAULT_OUT = Path("site/data")
+STATIC_TOP = 10         # skills written into index.html for visitors and bots without JavaScript
 MAX_SKILLS = 500        # skills in skills.json / weekly.json (long tail is noise)
 DETAIL_SKILLS = 200     # skills that get co-occurrence and example postings
 TOP_PAIRS = 8
@@ -177,6 +179,70 @@ def write(files: dict[str, object], out: Path) -> None:
         log.info("Wrote %s", out / name)
 
 
+# ---------------------------------------------------------------- static index.html
+
+def _day(iso: str | None) -> str:
+    """'2026-12-07' or an ISO timestamp -> '7 December 2026'."""
+    if not iso:
+        return ""
+    d = date.fromisoformat(iso[:10])
+    return f"{d.day} {d:%B %Y}"
+
+
+def static_parts(meta: dict, skills: list[dict], top: int = STATIC_TOP) -> dict[str, str]:
+    """HTML for the marked blocks in index.html: meta tags for previews and the no-JS content."""
+    e = html.escape
+    best = skills[:top]
+    total = meta.get("total_postings") or 0
+    window = meta.get("window_days") or 30
+    as_of, updated = _day(meta.get("as_of")), _day(meta.get("generated_at"))
+    leaders = ", ".join(f"{r['skill']} {r['share_pct']}%" for r in best[:3])
+    desc = (f"Top IT skills in {total:,} German job postings from the last {window} days"
+            f"{f' (to {as_of})' if as_of else ''}: {leaders}. "
+            f"Updated daily from the Bundesagentur für Arbeit job search.")
+    title = "Stackometer: IT skills in demand in Germany"
+    head = "\n".join([
+        f'<meta name="description" content="{e(desc)}">',
+        '  <meta property="og:type" content="website">',
+        '  <meta property="og:site_name" content="Stackometer">',
+        f'  <meta property="og:title" content="{e(title)}">',
+        f'  <meta property="og:description" content="{e(desc)}">',
+        '  <meta name="twitter:card" content="summary">',
+    ])
+    items = "\n".join(
+        f'      <li><b>{e(r["skill"])}</b>: {r["share_pct"]}% of postings ({r["postings"]:,})</li>'
+        for r in best)
+    body = f"""<main class="wrap static">
+    <h1>IT skills in demand in Germany</h1>
+    <p>The {len(best)} skills most often asked for in {total:,} IT job postings from the last
+      {window} days{f', as of {e(as_of)}' if as_of else ''}.</p>
+    <ol>
+{items}
+    </ol>
+    <p class="muted">Last updated: <time datetime="{e(meta.get('generated_at') or '')}">{e(updated)}</time>.
+      Source: {e(meta.get('source') or '')}. Turn on JavaScript for charts, trends, the map and all
+      {meta.get('skills_count') or len(skills)} skills.</p>
+  </main>"""
+    return {"meta": head, "static": body}
+
+
+def fill_index(page: str, parts: dict[str, str]) -> str:
+    """Replace the content between ``<!-- name ... -->`` and ``<!-- /name -->`` for each part."""
+    for name, content in parts.items():
+        pattern = re.compile(rf"(<!-- {name}\b[^>]*-->).*?(<!-- /{name} -->)", re.S)
+        if not pattern.search(page):
+            raise ValueError(f"index.html has no <!-- {name} --> block")
+        page = pattern.sub(lambda m: f"{m.group(1)}\n  {content}\n  {m.group(2)}", page, count=1)
+    return page
+
+
+def write_index(files: dict[str, object], index: Path) -> None:
+    page = fill_index(index.read_text(encoding="utf-8"),
+                      static_parts(files["meta.json"], files["skills.json"]))
+    index.write_text(page, encoding="utf-8")
+    log.info("Wrote the top %d skills into %s", STATIC_TOP, index)
+
+
 # ---------------------------------------------------------------- Databricks
 
 _INT = {"BYTE", "SHORT", "INT", "LONG"}
@@ -239,7 +305,7 @@ def pick_warehouse(w) -> str:
     raise SystemExit("No SQL warehouse visible: set DATABRICKS_WAREHOUSE_ID or grant CAN USE on one")
 
 
-def export(catalog: str, out: Path) -> None:
+def export(catalog: str, out: Path, index: Path | None = None) -> None:
     from databricks.sdk import WorkspaceClient
 
     w = WorkspaceClient()
@@ -257,7 +323,10 @@ def export(catalog: str, out: Path) -> None:
             rows[name] = []
             continue
         log.info("%s: %d rows in %.1fs", name, len(rows[name]), time.monotonic() - t)
-    write(shape(rows, datetime.now(timezone.utc)), out)
+    files = shape(rows, datetime.now(timezone.utc))
+    write(files, out)
+    if index:
+        write_index(files, index)
 
 
 # ---------------------------------------------------------------- sample data
@@ -373,6 +442,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--catalog", default="stackometer")
     p.add_argument("--out", type=Path, default=None, help="output folder (default site/data)")
     p.add_argument("--sample", action="store_true", help="write made-up data, no Databricks needed")
+    p.add_argument("--static-html", type=Path, metavar="INDEX",
+                   help="also write the top skills and meta tags into this index.html "
+                        "(the deploy does this on its checkout; leave it off locally)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -382,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
         files["meta.json"]["sample"] = True
         write(files, out)
     else:
-        export(args.catalog, args.out or DEFAULT_OUT)
+        export(args.catalog, args.out or DEFAULT_OUT, args.static_html)
     return 0
 
 
