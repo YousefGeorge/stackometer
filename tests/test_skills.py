@@ -81,6 +81,9 @@ def test_parse_response_skips_bad_items_and_defaults_fields():
     ("SPS", ("PLC", "embedded_automation")),
     ("Siemens SIMATIC Step7", ("Siemens STEP 7", "embedded_automation")),
     ("  Azure.  ", ("Microsoft Azure", "cloud")),
+    ("Office 365", ("Microsoft 365", "tool")),
+    ("M365", ("Microsoft 365", "tool")),
+    ("SharePoint Online", ("SharePoint", "tool")),
     ("Vue.js", ("Vue.js", "framework")),
     ("CI/CD pipelines", ("CI/CD", "devops")),
     ("Infrastructure as Code", ("Infrastructure as Code", "devops")),
@@ -131,7 +134,7 @@ def test_old_os_category_maps_to_systems_infrastructure():
 @pytest.mark.parametrize("raw, expected", [
     ("Azure AD", ("Microsoft Entra ID", "cloud")),
     ("Entra ID", ("Microsoft Entra ID", "cloud")),
-    ("MS Teams", ("Microsoft Teams", "cloud")),
+    ("MS Teams", ("Microsoft Teams", "tool")),
     ("Amazon Web Services (AWS)", ("AWS", "cloud")),
     ("Switch", ("Switches", "networking")),
     ("Webservices", ("Web Services", "other")),

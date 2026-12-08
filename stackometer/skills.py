@@ -181,12 +181,9 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "AWS": ("cloud", ["amazon web services", "amazon web services (aws)"]),
     "Microsoft Azure": ("cloud", ["azure", "ms azure"]),
     "Google Cloud": ("cloud", ["gcp", "google cloud platform", "google cloud platform (gcp)"]),
-    "Microsoft 365": ("cloud", ["m365", "office 365", "o365", "ms 365"]),
     "Microsoft Entra ID": ("cloud", ["entra id", "azure ad", "azure active directory", "aad", "entra"]),
     "Microsoft Intune": ("cloud", ["intune", "ms intune"]),
-    "Microsoft Teams": ("cloud", ["teams", "ms teams"]),
     "Exchange Online": ("cloud", ["microsoft exchange online"]),
-    "SharePoint": ("cloud", ["microsoft sharepoint", "sharepoint online", "ms sharepoint"]),
     "SAP BTP": ("cloud", ["sap business technology platform"]),
     # devops
     "Kubernetes": ("devops", ["k8s"]),
@@ -263,6 +260,9 @@ CANONICAL: dict[str, tuple[str, list[str]]] = {
     "Jira": ("tool", ["atlassian jira"]),
     "Confluence": ("tool", ["atlassian confluence"]),
     "Microsoft Office": ("tool", ["ms office", "office"]),
+    "Microsoft 365": ("tool", ["m365", "office 365", "o365", "ms 365"]),
+    "Microsoft Teams": ("tool", ["teams", "ms teams"]),
+    "SharePoint": ("tool", ["microsoft sharepoint", "sharepoint online", "ms sharepoint"]),
     "Microsoft Excel": ("tool", ["excel", "ms excel"]),
     "Microsoft Exchange": ("tool", ["exchange", "exchange server", "microsoft exchange server"]),
     # methodologies

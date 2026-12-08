@@ -267,7 +267,7 @@ _SAMPLE = {
                              "Kotlin", "PHP", "ABAP", "Rust"],
     "framework": [".NET", "Spring Boot", "React", "Angular", "Vue.js", "Node.js", "Django"],
     "database": ["PostgreSQL", "Microsoft SQL Server", "Oracle Database", "MySQL", "MongoDB"],
-    "cloud": ["Microsoft Azure", "AWS", "Google Cloud", "Microsoft 365"],
+    "cloud": ["Microsoft Azure", "AWS", "Google Cloud"],
     "devops": ["Docker", "Kubernetes", "Git", "Jenkins", "Terraform", "Azure DevOps", "Ansible"],
     "data_ai": ["Power BI", "Databricks", "Apache Spark", "Tableau", "PyTorch"],
     "os": ["Linux", "Windows", "Windows Server", "macOS"],
@@ -275,7 +275,7 @@ _SAMPLE = {
     "security": ["ISO 27001", "Firewall", "SIEM"],
     "enterprise_software": ["SAP S/4HANA", "SAP ERP", "Salesforce", "Jira", "ServiceNow"],
     "embedded_automation": ["Siemens TIA Portal", "Siemens STEP 7", "PLC programming"],
-    "tool": ["Microsoft Office", "Confluence", "VMware"],
+    "tool": ["Microsoft Office", "Microsoft 365", "Confluence", "VMware"],
     "methodology": ["Scrum", "Agile methods", "ITIL", "Kanban"],
 }
 _TITLES = ["Softwareentwickler (m/w/d)", "IT-Systemadministrator (m/w/d)", "Data Engineer (m/w/d)",
