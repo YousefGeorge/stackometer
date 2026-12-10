@@ -20,8 +20,11 @@ export function GermanyStateMap({ data, state, skill, onPick, theme }) {
   const [hover, setHover] = useState(null);
   const shown = hover || state;
   void theme;  // colors come from CSS variables; re-render on theme change
+  // Clicking empty map area or pressing Escape clears the selected state; state paths toggle themselves.
+  const clearOnEmpty = (e) => state && !e.target.closest("path.state") && onPick("");
+  const clearOnEscape = (e) => state && e.key === "Escape" && onPick("");
   return html`<div class="map-wrap">
-    <div class="map-holder"><svg viewBox=${`0 0 ${data.map.width} ${data.map.height}`} class="map" role="group"
+    <div class="map-holder" onClick=${clearOnEmpty} onKeyDown=${clearOnEscape}><svg viewBox=${`0 0 ${data.map.width} ${data.map.height}`} class="map" role="group"
       aria-label="Map of Germany by state">
       ${[...data.map.states].sort((a, b) => (a.name === state) - (b.name === state)).map((s) => {
         const v = value(s.name);
